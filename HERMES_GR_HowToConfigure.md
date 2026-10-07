@@ -269,6 +269,7 @@ p_speciation = <input_dir>/data/profiles/speciation/global_regional/Speciation_p
 molecular_weights = <input_dir>/data/profiles/speciation/MolecularWeights.csv
 # world_info = <input_dir>/data/profiles/temporal/tz_world_country_iso3166.csv  # Deprecated in HERMES_GR v3.0.0
 countries_shapefile = <input_dir>/data/gadm_country_mask/gadm_country_ISO3166.shp
+timezones_shapefile = <input_dir>/data/timezones/timezones_2021c.shp
 ```
 
 #### Options description
@@ -283,7 +284,8 @@ countries_shapefile = <input_dir>/data/gadm_country_mask/gadm_country_ISO3166.sh
 | `p_speciation` | Path to the file that contains the speciation profiles. See [Speciation profiles file](HERMES_GR_InputFiles#speciation-profiles-file). |
 | `molecular_weights` | Path to the file that contains the molecular weights of the input pollutant species. This file should be modified if a new pollutant species is introduced. See [Molecular weights file](HERMES_GR_InputFiles#molecular-weights-file). |
 | `world_info` | **Deprecated in HERMES_GR v3.0.0.** This option was used by previous versions and should not be configured for regular HERMES_GR v3.0.0 runs. Some preprocessing tools may still expose a `--world_info_path` argument when they require legacy mapping input. |
-| `countries_shapefile` | Path to the shapefile that contains the administrative borders of all countries as reported by [GADM](https://gadm.org/). |
+| `countries_shapefile` | Path to a Shapefile or GeoJSON containing country boundaries and the required `ISO` attribute (ISO3 codes). Used for spatial emission masks and scaling (`factor_mask`, `regrid_mask`). See [Country masks file](HERMES_GR_InputFiles#country-masks-file) for GADM download/preparation instructions, formats, fields, examples and auxiliary files. |
+| `timezones_shapefile` | Required path to a Shapefile or GeoJSON containing time zone polygons and the `tzid` attribute (for example `Europe/Madrid`). Used to assign local times during temporal allocation. See [Time zones file](HERMES_GR_InputFiles#time-zones-file) for original 2021c download links, formats, fields, examples and auxiliary files. |
 
 ## Cross Table (CSV)
 
@@ -362,11 +364,15 @@ For example, if you want to multiply Spanish emissions by 1.5 and Chinese emissi
 ESP 1.5,CHN 2.5
 ```
 
-Use the alphanumeric ISO3 country codes available in the country mask data used by the simulation.
+Factors are multipliers, not percentages: `ESP 0` turns off Spanish emissions, `ESP 0.8` reduces them by 20%, and `ESP 1.2` increases them by 20%. Countries not listed retain factor 1. A single numeric value such as `0.8` scales the whole inventory row.
+
+Use ISO 3166-1 alpha-3 codes from the `ISO` field of the dataset configured through `countries_shapefile`. See [Country masks file](HERMES_GR_InputFiles#country-masks-file). For gridded inventories, masks multiply source-grid emissions before regridding. Border cells use the country with the largest intersection, without blending factors by area. If both `factor_mask` and `regrid_mask` are configured, their factors are multiplied.
 
 #### Regrid Mask
 
 This option allows the user to define a country-specific mask that restricts the applicability of the original emission inventory to a given region.
+
+The country boundaries and ISO3 codes come from `countries_shapefile`; see [Country masks file](HERMES_GR_InputFiles#country-masks-file).
 
 The country-specific mask is defined as follows:
 `+` or `-` + `Country_specific_alphanumeric_ISO3_code`

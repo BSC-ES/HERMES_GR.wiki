@@ -10,6 +10,8 @@ The configuration options that point to these files are documented in [HERMES_GR
 - [Configuration support files](#configuration-support-files)
   - [Global attributes file](#global-attributes-file)
   - [Vertical description file](#vertical-description-file)
+  - [Time zones file](#time-zones-file)
+  - [Country masks file](#country-masks-file)
 - [Profile files](#profile-files)
   - [Hourly profiles file](#hourly-profiles-file)
   - [Daily profiles file](#daily-profiles-file)
@@ -28,7 +30,7 @@ This page focuses on the auxiliary input files used by the HERMES_GR configurati
 
 ## Configuration support files
 
-These files are referenced from the `[DOMAIN]` section of the HERMES_GR configuration file.
+Global attributes and vertical description files are referenced from `[DOMAIN]`. Time zone and country mask files are referenced from `[EMISSION_INVENTORY_PROFILES]`.
 
 ### Global attributes file
 
@@ -128,6 +130,144 @@ That example belongs to the 15 layer CMAQ.
 | :----- | :------ |
 | `Ilayer` | Number of the layer starting by `1`. |
 | `height_magl` | Top level, in meters, of the selected layer. |
+
+### Time zones file
+
+The `timezones_shapefile` option points to a vector file containing time zone polygons. HERMES_GR requires this option when initializing the destination grid. It uses the zones to convert UTC simulation times to local times for temporal emission allocation.
+
+#### Formats and required fields
+
+Both **ESRI Shapefile (`.shp`) and GeoJSON (`.geojson` or `.json`)** are accepted despite the option name. HERMES_GR passes the path to NES, which reads it with `geopandas.read_file`; there is no extension restriction in HERMES_GR. Other vector formats depend on the installed GeoPandas/GDAL drivers.
+
+| Field | Description |
+| :---- | :---------- |
+| `tzid` | Required, case-sensitive text attribute containing a time zone name, such as `Europe/Madrid` or `America/New_York`, compatible with the time zone database used by Python. |
+| `geometry` | Polygon or MultiPolygon defining the time zone boundaries. In GeoJSON this is the feature geometry, not a property. |
+
+The file must have a defined coordinate reference system (CRS). Use WGS84 longitude/latitude (EPSG:4326) for GeoJSON. For Shapefile, keep the `.shp`, `.shx`, `.dbf` and `.prj` companion files together and configure the `.shp` path. NES transforms the geometries to the grid CRS.
+
+#### Example
+
+```ini
+[EMISSION_INVENTORY_PROFILES]
+timezones_shapefile = <input_dir>/data/timezones/timezones.geojson
+```
+
+A minimal GeoJSON feature has the following structure (the rectangle is illustrative, not an actual time zone boundary):
+
+```json
+{
+  "type": "FeatureCollection",
+  "features": [{
+    "type": "Feature",
+    "properties": {"tzid": "Europe/Madrid"},
+    "geometry": {
+      "type": "Polygon",
+      "coordinates": [[[-4, 40], [-3, 40], [-3, 41], [-4, 41], [-4, 40]]]
+    }
+  }]
+}
+```
+
+#### Download from the original source
+
+The [Timezone Boundary Builder project](https://github.com/evansiroky/timezone-boundary-builder) publishes boundaries derived from OpenStreetMap with the required `tzid` attribute. Its [2021c release](https://github.com/evansiroky/timezone-boundary-builder/releases/tag/2021c) provides the version referenced by the example name `timezones_2021c.shp`.
+
+1. Download [timezones.shapefile.zip (2021c)](https://github.com/evansiroky/timezone-boundary-builder/releases/download/2021c/timezones.shapefile.zip) and extract the archive.
+2. Configure `timezones_shapefile` to point to the extracted `.shp` file. The name `timezones_2021c.shp` is a local naming convention, not a required download filename. To use that name, export the extracted layer as `timezones_2021c.shp` in QGIS, or rename **all companion files** to the same basename; renaming only the `.shp` breaks the dataset.
+3. Keep `tzid` and the CRS when exporting. No country-code conversion is needed for this dataset.
+
+The same release offers [timezones.geojson.zip](https://github.com/evansiroky/timezone-boundary-builder/releases/download/2021c/timezones.geojson.zip); extract it and point the same INI option to the resulting GeoJSON instead.
+
+For ocean coverage, the release also provides [timezones-with-oceans.shapefile.zip](https://github.com/evansiroky/timezone-boundary-builder/releases/download/2021c/timezones-with-oceans.shapefile.zip) and [timezones-with-oceans.geojson.zip](https://github.com/evansiroky/timezone-boundary-builder/releases/download/2021c/timezones-with-oceans.geojson.zip). These include nautical `Etc/GMT` zones. Choose the variant deliberately: with the land-only dataset, HERMES_GR's nearest join assigns offshore cells to the nearest supplied polygon. The repository does not establish which variant was used to create the existing local `timezones_2021c.shp`.
+
+For a different version, select it explicitly from the project's [releases](https://github.com/evansiroky/timezone-boundary-builder/releases), record the version and variant, and regenerate the grid auxiliary files. The suffix `2021c` identifies the boundary release; it does not replace Python's time zone database.
+
+#### Grid assignment and auxiliary files
+
+HERMES_GR uses the NES `nearest` spatial join: each destination grid cell centre receives the identifier of the nearest time zone polygon. It stores `tzid` in `<auxiliary_files_path>/grid.nc` and reuses that variable on subsequent runs. After changing the time zone dataset, regenerate the grid auxiliary files (`grid.nc` and `grid.geojson`) to refresh the stored assignments.
+
+### Country masks file
+
+The country masks dataset is configured through **`countries_shapefile`**, not an option named `country_masks`. It contains country boundaries and their ISO3 identifiers for spatial masking and emission scaling through the cross-table columns [factor_mask](HERMES_GR_HowToConfigure#factor-mask) and [regrid_mask](HERMES_GR_HowToConfigure#regrid-mask).
+
+#### Formats and required fields
+
+Both **ESRI Shapefile (`.shp`) and GeoJSON (`.geojson` or `.json`)** are accepted. As for time zones, NES reads the dataset with `geopandas.read_file`; other vector formats depend on the installed drivers. GADM-derived data can be used, but GADM is not a mandatory source.
+
+| Field | Description |
+| :---- | :---------- |
+| `ISO` | Required, case-sensitive text attribute containing ISO 3166-1 alpha-3 country codes, such as `ESP`, `FRA` or `CHN`. Rename the source country-code field to `ISO` if necessary. |
+| `geometry` | Polygon or MultiPolygon defining the country boundaries. |
+
+Use a defined CRS and keep all Shapefile companion files together as described above. WGS84 (EPSG:4326) is recommended: the country spatial join filters the input using a longitude/latitude bounding box before transforming the geometries to the grid CRS. Include the countries covering the inventory and simulation domain. Use ISO 3166-1 alpha-3 country codes for mask entries.
+
+#### Example
+
+```ini
+[EMISSION_INVENTORY_PROFILES]
+countries_shapefile = <input_dir>/data/country_masks/countries.geojson
+```
+
+A minimal GeoJSON feature has the following structure (the rectangle is illustrative, not an actual country boundary):
+
+```json
+{
+  "type": "FeatureCollection",
+  "features": [{
+    "type": "Feature",
+    "properties": {"ISO": "ESP"},
+    "geometry": {
+      "type": "Polygon",
+      "coordinates": [[[-4, 40], [-3, 40], [-3, 41], [-4, 41], [-4, 40]]]
+    }
+  }]
+}
+```
+
+The vector file supplies boundaries and codes; emission factors are configured separately in the cross table, for each inventory/sector row:
+
+| Cross-table column | Example | Effect |
+| :----------------- | :------ | :----- |
+| `factor_mask` | `ESP 0,FRA 0.8,CHN 1.2` | Turn off Spanish emissions, reduce French emissions by 20%, and increase Chinese emissions by 20%. Other countries retain factor 1. |
+| `regrid_mask` | `+ ESP,FRA` | Retain emissions only in Spain and France. |
+| `regrid_mask` | `- ESP,FRA` | Remove emissions in Spain and France, retaining the rest. |
+
+Factors are **multipliers, not percentage values**: use `1 + p/100` for an increase of `p%`, `1 - p/100` for a reduction, and `0` to switch emissions off. A single numeric `factor_mask` (for example `0.8`) applies to the whole inventory row. When both mask columns are set, their factors are multiplied.
+
+#### Download from the original source
+
+Use the official [GADM country downloads](https://gadm.org/download_country.html) or [GADM world downloads](https://gadm.org/download_world.html). The download pages currently provide version 4.1. HERMES_GR needs administrative **level 0 (countries)**, not province or municipality layers.
+
+`gadm_country_ISO3166.shp` is the filename used in the HERMES_GR configuration examples. Its original download URL and GADM version are not recorded in this repository. The filename alone does **not** establish that the dataset was modified: older GADM datasets already included an `ISO` attribute (for example, the [GADM v2.0 schema served by USDA](https://geo.fas.usda.gov/arcgis2/rest/services/G_Political/Boundaries_County_District_Boundaries/MapServer/0)). A downloaded country-level layer with the required `ISO` field can be used directly without changing its attributes.
+
+The official [older-version downloads](https://gadm.org/old_versions.html) include [GADM 2.8 Shapefile layers](https://geodata.ucdavis.edu/gadm/gadm2.8/gadm28_levels.shp.zip), including level 0. This is a source to investigate for legacy inputs, not a confirmed provenance for `gadm_country_ISO3166.shp`. Extract the country-level layer and inspect its fields: if `ISO` already contains the expected ISO3 codes, point `countries_shapefile` directly to that `.shp`. Renaming the file is optional and requires renaming its companion files too.
+
+The following procedure is an **alternative for preparing a compatible input from current GADM data**, when the downloaded layer has `GID_0` rather than `ISO`; it is not a required transformation of the historical HERMES_GR file.
+
+To prepare a current GADM file in QGIS:
+
+1. For a regional domain, download the Shapefile archive for each required country from the country download page, extract it, and load the level-0 layer (for example `gadm41_ESP_0.shp`). Include neighbouring countries intersecting the source inventory cells used for the domain. For global coverage, download the world GeoPackage and load its country-level layer (`ADM_0`); alternatively, merge all country level-0 downloads.
+2. If using multiple country files, use **Merge vector layers** to combine the level-0 layers into one dataset.
+3. Create a text attribute named **`ISO`**, copying the level-0 `GID_0` values where they are valid ISO 3166-1 alpha-3 codes. GADM's [metadata](https://gadm.org/metadata.html) defines `GID_0` as the ISO3 country identifier when available. If an older dataset already contains a valid `ISO` field, retain it. Do not use `NAME_0` (country names) or identifiers from subdivision layers.
+4. Check missing or non-standard identifiers and resolve their mapping explicitly before using them in masks; mask entries should use ISO 3166-1 codes. Do not infer a valid ISO3 code just by truncating an arbitrary identifier.
+5. Export the layer with **Save Features As**, choosing **ESRI Shapefile**, CRS **EPSG:4326**, and the filename `gadm_country_ISO3166.shp`. Keep `ISO` and the generated companion files together. GeoJSON is also accepted: export as `gadm_country_mask.geojson` with the same field and CRS.
+6. Set `countries_shapefile` to the exported path and regenerate the country/grid auxiliary files if replacing a previously used dataset.
+
+For example:
+
+```ini
+[EMISSION_INVENTORY_PROFILES]
+countries_shapefile = <input_dir>/data/gadm_country_mask/gadm_country_ISO3166.shp
+```
+
+Record the downloaded GADM version and any code mappings with the prepared file. This makes subsequent runs reproducible even if the local filename remains unchanged.
+
+#### Spatial assignment and auxiliary files
+
+For gridded inventories, country masks are calculated on the **source inventory grid** and multiply emissions before conservative regridding to the destination grid. NES uses the `intersection` spatial join and assigns each cell to the country polygon with the largest intersected area. A border cell receives one country code; factors are not blended by country area fractions. Cells outside the supplied country polygons use the default factor (1 for country-specific `factor_mask` and exclusion masks, 0 for inclusion masks).
+
+Country assignments are cached in inventory auxiliary files named `<inventory_name>_WorldMask.nc`. If country boundaries or codes change, regenerate the affected country mask auxiliary files.
 
 ## Profile files
 
