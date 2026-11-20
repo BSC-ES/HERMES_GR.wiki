@@ -99,5 +99,7 @@ To join the mailing list, send an email to `hermesv3-join@bsc.es` and cc `marc.g
 ## [Short examples](HERMES_GR_ShortExamples)
 
 ## [Executables](HERMES_GR_Executables)
+## [Downscaling with spatial proxies](HERMES_GR_Downscaling)
+## [Regional emission rescaling](HERMES_GR_RegionalEmissionRescaling)
 
 ## [Change log](https://github.com/BSC-ES/HERMES_GR/blob/production/CHANGELOG.md)

@@ -337,7 +337,7 @@ carn;;2015;1;;;so2;<data_path>/mtu/carnetal/yearly_mean;yearly;point;global;;M00
 | `frequency` | **yearly**: Applicable to the annual [emission inventories](HERMES_GR_EmissionInventories).|
 |  | **monthly**: Applicable to the monthly [emission inventories](HERMES_GR_EmissionInventories).|
 |  | **daily**: Applicable to the daily [emission inventories](HERMES_GR_EmissionInventories).|
-| `source_type` | **area** For area emission inventories. |
+| `source_type` | **area** For area emission inventories. GFAS area inventories are unsupported at every frequency and raise `NotImplementedError` during initialization. |
 |  | **point** For source point emission inventories. |
 | `coverage` | **global** For global emission inventories. |
 |  | **regional** For regional emission inventories. |

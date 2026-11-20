@@ -4,4 +4,6 @@
   - [Input files](HERMES_GR_InputFiles)
   - [Short examples](HERMES_GR_ShortExamples)
   - [Executables](HERMES_GR_Executables)
+  - [Downscaling with spatial proxies](HERMES_GR_Downscaling)
+  - [Regional emission rescaling](HERMES_GR_RegionalEmissionRescaling)
   - [Change log](https://github.com/BSC-ES/HERMES_GR/blob/production/CHANGELOG.md)
