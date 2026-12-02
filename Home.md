@@ -1,7 +1,8 @@
 # HERMES_GR Wiki
 
-[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24530149-blue)](https://doi.org/10.5281/zenodo.24530149)
-[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24530149-blue)](https://doi.org/10.5281/zenodo.24530149)
+[![Software DOI](https://img.shields.io/badge/Software_DOI-10.5281%2Fzenodo.24530149-blue)](https://doi.org/10.5281/zenodo.24530149)
+[![Publication DOI](https://img.shields.io/badge/Publication_DOI-10.5194%2Fgmd--12--1885--2019-blue)](https://doi.org/10.5194/gmd-12-1885-2019)
+[![Latest release](https://img.shields.io/badge/Latest_release-v3.0.10-brightgreen)](https://github.com/BSC-ES/HERMES_GR/releases/tag/v3.0.10)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
 **HERMES_GR (High-Elective Resolution Modelling Emission System - Global-Regional)** is an open-source, Python-based emission processing system designed to transform officially reported emission inventories into model-ready datasets for air quality and greenhouse gas (GHG) simulations.
@@ -73,8 +74,9 @@ https://doi.org/10.5194/gmd-12-1885-2019, 2019.
 ## Resources
 
 - NES software DOI: <https://doi.org/10.5281/zenodo.24716144>
-- Software DOI: <https://doi.org/10.5281/zenodo.24530149>
-- Paper: <https://doi.org/10.5194/gmd-12-1885-2019>
+- Software DOI (all releases): <https://doi.org/10.5281/zenodo.24530149>
+- Publication DOI: <https://doi.org/10.5194/gmd-12-1885-2019>
+- Latest release: [v3.0.10](https://github.com/BSC-ES/HERMES_GR/releases/tag/v3.0.10)
 - Source code: <https://github.com/BSC-ES/HERMES_GR>
 - Documentation: <https://github.com/BSC-ES/HERMES_GR/wiki>
 - Benchmark data: <https://dataverse.bsc.es/dataset.xhtml?persistentId=perma:BSC/WQ1714>
