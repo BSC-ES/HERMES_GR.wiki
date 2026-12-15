@@ -7,6 +7,7 @@
   - [DOMAIN](#domain)
   - [EMISSION_INVENTORY_CONFIGURATION](#emission_inventory_configuration)
   - [EMISSION_INVENTORY_PROFILES](#emission_inventory_profiles)
+  - [RESCALING](#rescaling)
 - [Cross Table (CSV)](#cross-table-csv)
   - [Emission configuration file](#emission-configuration-file)
   - [Columns](#columns)
@@ -29,8 +30,10 @@ Configuration file (INI)
 │   ├── domain_type, projection settings (lat/lon, nx/ny, ...)
 ├── [EMISSION_INVENTORY_CONFIGURATION]
 │   └── path to the file that describes the emission inventory configuration
-└── [EMISSION_INVENTORY_PROFILES]
-    └── profiles for vertical, temporal, and speciation distribution
+├── [EMISSION_INVENTORY_PROFILES]
+│   └── profiles for vertical, temporal, and speciation distribution
+└── [RESCALING]
+    └── optional regional emission rescaling settings
 ```
 
 The INI file is structured in sections, each grouping logically related parameters. Each parameter is described below along with its purpose and allowed values where applicable.
@@ -44,6 +47,7 @@ The `GENERAL` section is used to define the main paths, output file name, time-s
 ```text
 [GENERAL]
 log_level = 3
+write_time_log = False
 input_dir = /home/user/HERMES/HERMES_IN
 data_path = /home/user/HERMES/datasets
 output_dir = /home/user/HERMES/HERMES_OUT
@@ -53,7 +57,11 @@ start_date = 2010/01/01 00:00:00
 output_timestep_type = hourly
 output_timestep_num = 24
 output_timestep_freq = 1
+first_time = False
+erase_auxiliary_files = False
 compression_level = 4
+serial_write = True
+parallel_io_mode = independent
 ```
 
 #### Options description
@@ -63,27 +71,39 @@ compression_level = 4
 | `log_level` | **1**: Low log |
 |  | **2**: Medium log |
 |  | **3**: Complete log |
-|  | **5**: DEBUG mode. Performs extra checks and writes a final CSV file with the execution time of each main section. |
+|  | **5**: DEBUG mode. Performs extra checks, writes execution time summaries, and may write module-specific diagnostic files. |
+| `write_time_log` | **False**: Do not write execution time summary CSV files unless `log_level = 5` is enabled. |
+|  | **True**: Write execution time summary CSV files without enabling full DEBUG mode. This can also be enabled from the CLI with `--write_time_log True`. |
 | `input_dir` | Base input directory. Paths containing `<input_dir>` are completed with this value. |
 | `data_path` | Path to the folder that contains all datasets required as input. |
 | `output_dir` | Path to the output directory. |
 | `output_name` | Name of the output file. The string `<date>` is replaced by the starting date of the simulation day. |
 | `start_date` | Starting date to simulate (UTC). Accepted date formats are detailed below. |
-| `end_date` | [**OPTIONAL**] Ending date of the simulation. If it is not set, `end_date = start_date`. |
+| `end_date` | [**OPTIONAL**] Inclusive final start date for the outer simulation-period loop. If omitted, `end_date = start_date`. Each valid period is reinitialized. Hourly/daily outputs advance by one day, monthly by one month and yearly by one year; no period starts after this date. Internal output timestamps are still determined by `output_timestep_num` and `output_timestep_freq` and are not truncated by this limit. |
 | `output_timestep_type` | **hourly**: For hourly time-step outputs. |
 |  | **daily**: For daily time-step outputs. |
 |  | **monthly**: For monthly time-step outputs. |
 |  | **yearly**: For yearly time-step outputs. |
 | `output_timestep_num` | Number of time steps to simulate. |
 | `output_timestep_freq` | Frequency between time steps. |
+| `first_time` | **False**: Run the complete workflow. |
+|  | **True**: Stop after creating the auxiliary files needed by the configured domain and inventories. |
+| `erase_auxiliary_files` | **False**: Reuse existing auxiliary files when available. |
+|  | **True**: Remove previously created auxiliary files and recreate them from scratch. |
 | `compression_level` | Output compression level from 0 to 9; 0 corresponds to no compression and 9 to maximum compression. |
+| `serial_write` | **True**: Write output in serial mode. This is usually faster but uses more memory. |
+|  | **False**: Use parallel output writing. |
+| `parallel_io_mode` | **independent**: Use a fixed time dimension and independent NetCDF variable writes for parallel output. |
+|  | **collective**: Keep the unlimited time dimension and use collective NetCDF variable writes for parallel output. |
 
 #### Log levels
 
 - **1**: Low information about execution progress.
 - **2**: Medium information about execution progress.
 - **3**: Detailed log with information about each step performed by the model to process emissions. This is recommended for debugging.
-- **5**: DEBUG mode. Performs additional checks and writes a final CSV file summarizing the time spent in each main section of the execution.
+- **5**: DEBUG mode. Performs additional checks, writes execution time summaries, and may write module-specific diagnostic files such as regional emission rescaling debug CSVs.
+
+To write the execution time summary without activating DEBUG mode, set `write_time_log = True` in the `[GENERAL]` section or pass `--write_time_log True` through the CLI. The time log is always written when `log_level = 5`.
 
 #### data_path
 
@@ -121,7 +141,7 @@ HERMES_GR can calculate emissions on user-specified grids with the following coo
 output_model = MONARCH
 output_attributes = <input_dir>/data/_global_attributes.csv
 
-# domain_type = [global, global_monarch, lcc, rotated, mercator]
+# domain_type = [global, global_monarch, regular, lcc, rotated, rotated_nested, mercator]
 domain_type = global
 
 vertical_description = <input_dir>/data/profiles/vertical/Benchmark_15layers_vertical_description.csv
@@ -131,6 +151,14 @@ auxiliary_files_path = <input_dir>/data/auxiliar_files/<domain_type>_<resolution
 inc_lat = 0.5
 inc_lon = 0.703125
 
+# if domain_type == regular:
+lat_orig = 30.
+lon_orig = -30.
+inc_lat = 0.05
+inc_lon = 0.1
+n_lat = 840
+n_lon = 900
+
 # if domain_type == rotated:
 centre_lat = 35
 centre_lon = 20
@@ -138,6 +166,14 @@ west_boundary = -51
 south_boundary = -35
 inc_rlat = 1.
 inc_rlon = 1.
+
+# if domain_type == rotated_nested:
+parent_grid_path = /path/to/parent_grid.nc
+parent_ratio = 4
+i_parent_start = 266
+j_parent_start = 164
+n_rlat = 212
+n_rlon = 196
 
 # if domain_type == lcc:
 lat_1 = 37
@@ -172,19 +208,31 @@ y_0 = -355986.6927808438
 | `output_attributes` | Path to the file containing global attributes set by the user. It is used only for `CMAQ` and `WRF_CHEM` output model types. See [Global attributes file](HERMES_GR_InputFiles#global-attributes-file). |
 | `domain_type` | **global**: Simulate a regular global domain. More details below. |
 |  | **global_monarch**: Simulate a global domain with the MONARCH global-grid conventions. It is configured like `global`, but applies the MONARCH-specific domain properties described below. |
+|  | **regular**: Simulate a regional regular latitude-longitude domain. More details below. |
 |  | **rotated**: Simulate a rotated domain. More details below. |
+|  | **rotated_nested**: Simulate a nested rotated latitude-longitude domain from a parent grid. More details below. |
 |  | **lcc**: Simulate a Lambert conformal conic domain. More details below. |
 |  | **mercator**: Simulate a Mercator domain. More details below. |
 | `vertical_description` | Path to the file that contains the vertical description of the desired output. See [Vertical description file](HERMES_GR_InputFiles#vertical-description-file). |
-| `auxiliary_files_path` | Path to the directory where auxiliary files are created or read if they already exist. |
-| `inc_lat` | **[`domain_type` = global or global_monarch]** Latitudinal grid resolution in degrees. |
-| `inc_lon` | **[`domain_type` = global or global_monarch]** Longitudinal grid resolution in degrees. |
+| `auxiliary_files_path` | Directory containing auxiliaries. Existing `grid.nc` must match the requested global axes and projection through NES validation and have its paired `grid.geojson`. Incompatible or incomplete pairs are rejected without automatic regeneration. Full paired geometry comparison runs only in DEBUG. |
+| `inc_lat` | **[`domain_type` = global, global_monarch, or regular]** Latitudinal grid resolution in degrees. |
+| `inc_lon` | **[`domain_type` = global, global_monarch, or regular]** Longitudinal grid resolution in degrees. |
+| `lat_orig` | **[`domain_type` = regular]** Latitude of the corner of the first cell. |
+| `lon_orig` | **[`domain_type` = regular]** Longitude of the corner of the first cell. |
+| `n_lat` | **[`domain_type` = regular]** Number of latitude points. |
+| `n_lon` | **[`domain_type` = regular]** Number of longitude points. |
 | `centre_lat` | **[`domain_type` = rotated]** Central geographic latitude of the grid in non-rotated degrees. Corresponds to the `TPH0D` parameter in NMMB-MONARCH. |
 | `centre_lon` | **[`domain_type` = rotated]** Central geographic longitude of the grid in non-rotated degrees, positive east. Corresponds to the `TLM0D` parameter in NMMB-MONARCH. |
 | `west_boundary` | **[`domain_type` = rotated]** Grid western boundary from center point in rotated degrees. Corresponds to the `WBD` parameter in NMMB-MONARCH. |
 | `south_boundary` | **[`domain_type` = rotated]** Grid southern boundary from center point in rotated degrees. Corresponds to the `SBD` parameter in NMMB-MONARCH. |
 | `inc_rlat` | **[`domain_type` = rotated]** Latitudinal grid resolution in rotated degrees. Corresponds to the `DPHD` parameter in NMMB-MONARCH. |
 | `inc_rlon` | **[`domain_type` = rotated]** Longitudinal grid resolution in rotated degrees. Corresponds to the `DLMD` parameter in NMMB-MONARCH. |
+| `parent_grid_path` | **[`domain_type` = rotated_nested]** Path to the parent NetCDF file that contains the rotated grid definition. |
+| `parent_ratio` | **[`domain_type` = rotated_nested]** Ratio between the parent grid resolution and the nested grid resolution. |
+| `i_parent_start` | **[`domain_type` = rotated_nested]** Parent-grid I index where the nested domain starts. The value is one-based. |
+| `j_parent_start` | **[`domain_type` = rotated_nested]** Parent-grid J index where the nested domain starts. The value is one-based. |
+| `n_rlat` | **[`domain_type` = rotated_nested]** Number of rotated latitude points in the nested domain. |
+| `n_rlon` | **[`domain_type` = rotated_nested]** Number of rotated longitude points in the nested domain. |
 | `lat_1` | **[`domain_type` = lcc]** Standard parallel 1 in degrees. Corresponds to the `P_ALP` parameter of the [GRIDDESC file](https://www.cmascenter.org/ioapi/documentation/all_versions/html/GRIDDESC.html). |
 | `lat_2` | **[`domain_type` = lcc]** Standard parallel 2 in degrees. Corresponds to the `P_BET` parameter of the [GRIDDESC file](https://www.cmascenter.org/ioapi/documentation/all_versions/html/GRIDDESC.html). |
 | `lon_0` | **[`domain_type` = lcc]** Longitude of the central meridian in degrees. Corresponds to the `P_GAM` parameter of the [GRIDDESC file](https://www.cmascenter.org/ioapi/documentation/all_versions/html/GRIDDESC.html). |
@@ -213,11 +261,23 @@ To generate a global domain following MONARCH global-grid conventions, set `doma
 
 This domain type is configured like `global`, using `inc_lat` and `inc_lon`, but includes the MONARCH-specific requirements for global domains: the point `lon=0.0`, `lat=0.0` is the centroid of a grid cell located inside the domain, and the exterior cells are half cells.
 
+#### Regular domain
+
+To generate a regional regular latitude-longitude domain, set `domain_type = regular`.
+
+Use `lat_orig`, `lon_orig`, `inc_lat`, `inc_lon`, `n_lat`, and `n_lon` to define the first-cell corner, resolution, and number of grid points.
+
 #### Rotated domain
 
 ![Rotated](img_rotated.png)
 
 To generate a rotated domain, set `domain_type = rotated`.
+
+#### Rotated nested domain
+
+To generate a nested rotated latitude-longitude domain from an existing parent grid, set `domain_type = rotated_nested`.
+
+Use `parent_grid_path` to point to the parent NetCDF grid, `parent_ratio` to define the refinement ratio, `i_parent_start` and `j_parent_start` to select the one-based parent-grid start indices, and `n_rlat` and `n_rlon` to define the nested-domain size.
 
 #### Lambert conformal conic domain
 
@@ -263,6 +323,7 @@ p_vertical = <input_dir>/data/profiles/vertical/Vertical_profile.csv
 p_month = <input_dir>/data/profiles/temporal/global_regional/TemporalProfile_Monthly.csv
 p_week = <input_dir>/data/profiles/temporal/global_regional/TemporalProfile_Weekly.csv
 p_day = <input_dir>/data/profiles/temporal/global_regional/TemporalProfile_Daily.csv
+allow_daily_profile_mismatch = False
 p_hour = <input_dir>/data/profiles/temporal/global_regional/TemporalProfile_Hourly.csv
 p_speciation = <input_dir>/data/profiles/speciation/global_regional/Speciation_profile_cb05_aero5_MONARCH.csv
 
@@ -270,6 +331,7 @@ molecular_weights = <input_dir>/data/profiles/speciation/MolecularWeights.csv
 # world_info = <input_dir>/data/profiles/temporal/tz_world_country_iso3166.csv  # Deprecated in HERMES_GR v3.0.0
 countries_shapefile = <input_dir>/data/gadm_country_mask/gadm_country_ISO3166.shp
 timezones_shapefile = <input_dir>/data/timezones/timezones_2021c.shp
+holidays = False
 ```
 
 #### Options description
@@ -280,12 +342,52 @@ timezones_shapefile = <input_dir>/data/timezones/timezones_2021c.shp
 | `p_month` | Path to the file that contains the monthly profiles. See [Monthly profiles file](HERMES_GR_InputFiles#monthly-profiles-file). |
 | `p_week` | Path to the file that contains the weekly profiles. See [Weekly profiles file](HERMES_GR_InputFiles#weekly-profiles-file). |
 | `p_day` | Path to the file that contains the daily profiles. See [Daily profiles file](HERMES_GR_InputFiles#daily-profiles-file). |
+| `allow_daily_profile_mismatch` | Optional, default `False`. Set to `True` to allow a 365-day profile in leap years with a warning. See [Daily profiles](HERMES_GR_InputFiles#daily-profiles-file) for the effect on annual emissions. |
 | `p_hour` | Path to the file that contains the hourly profiles. See [Hourly profiles file](HERMES_GR_InputFiles#hourly-profiles-file). |
 | `p_speciation` | Path to the file that contains the speciation profiles. See [Speciation profiles file](HERMES_GR_InputFiles#speciation-profiles-file). |
 | `molecular_weights` | Path to the file that contains the molecular weights of the input pollutant species. This file should be modified if a new pollutant species is introduced. See [Molecular weights file](HERMES_GR_InputFiles#molecular-weights-file). |
 | `world_info` | **Deprecated in HERMES_GR v3.0.0.** This option was used by previous versions and should not be configured for regular HERMES_GR v3.0.0 runs. Some preprocessing tools may still expose a `--world_info_path` argument when they require legacy mapping input. |
-| `countries_shapefile` | Path to a Shapefile or GeoJSON containing country boundaries and the required `ISO` attribute (ISO3 codes). Used for spatial emission masks and scaling (`factor_mask`, `regrid_mask`). See [Country masks file](HERMES_GR_InputFiles#country-masks-file) for GADM download/preparation instructions, formats, fields, examples and auxiliary files. |
+| `countries_shapefile` | Path to a Shapefile or GeoJSON containing country boundaries and the required `ISO` attribute (ISO3 codes). Used for spatial emission masks and scaling (`factor_mask`, `regrid_mask`), and to derive country codes for national holidays. See [Country masks file](HERMES_GR_InputFiles#country-masks-file) for GADM download/preparation instructions, formats, fields, examples and auxiliary files. |
 | `timezones_shapefile` | Required path to a Shapefile or GeoJSON containing time zone polygons and the `tzid` attribute (for example `Europe/Madrid`). Used to assign local times during temporal allocation. See [Time zones file](HERMES_GR_InputFiles#time-zones-file) for original 2021c download links, formats, fields, examples and auxiliary files. |
+| `holidays` | Whether to treat national holidays as Sundays during temporal allocation. Regional/subdivision holidays are not applied. Defaults to `False`. |
+
+### RESCALING
+
+The `RESCALING` section is optional. It configures regional emission rescaling, which adjusts selected area inventory sectors to external local yearly or monthly totals.
+
+The full setup, local totals CSV format, calculation method, generated auxiliary files, debug outputs, and limitations are documented in [Regional Emission Rescaling](HERMES_GR_RegionalEmissionRescaling).
+
+#### Example
+
+```ini
+[RESCALING]
+rescaling_geometries = /path/to/rescaling/gadm41_ESP_4.shp
+rescaling_geometries_attribute = NAME_4
+rescaling_local_total_emissions = /path/to/rescaling/local_totals_<date>.csv
+rescaling_everything = False
+```
+
+With `<date>`, HERMES_GR resolves the local totals file from the simulation date: yearly inventories use `YYYY` and monthly inventories use `YYYYMM`. For example, a simulation in June 2026 uses `local_totals_2026.csv` for yearly inventories and `local_totals_202606.csv` for monthly inventories. If the resolved file does not exist, HERMES_GR tries `local_totals_default.csv` and emits a warning.
+
+A fixed path is still valid:
+
+```ini
+rescaling_local_total_emissions = /path/to/rescaling/local_totals.csv
+```
+
+In that case, the same file is used for all periods and HERMES_GR emits a warning because no date-specific local totals file is selected.
+
+#### Options description
+
+| Option | Details |
+| :----- | :------ |
+| `rescaling_geometries` | Path to the shapefile or GeoJSON containing the regional geometries used for regional emission rescaling. |
+| `rescaling_geometries_attribute` | Attribute in `rescaling_geometries` that contains the region name or identifier. |
+| `rescaling_local_total_emissions` | CSV file or path template with local totals by `Region`, `ei`, `sector`, `units`, and pollutant. Supports fixed paths and `<date>` templates. |
+| `rescaling_regions` | Comma-separated region names matching `Region` exactly. Empty, omitted or `ALL` selects all CSV regions. `ALL` must be used alone. Different sectors may cover different selected regions. By default, all selected regions must be completely inside the simulation domain; otherwise execution stops with their names and counts. |
+| `rescaling_allow_partial_regions` | Default `False`. Set `True` to continue with a warning when regions are not fully inside the domain. In-domain emissions are still scaled to the full regional local totals, which can overestimate emissions in the domain. Other validation errors remain fatal. |
+| `rescaling_everything` | **False**: apply factors only inside each configured region. |
+|  | **True**: apply the factor from a single configured region to the complete inventory field. This requires exactly one configured region; if more than one region is configured, HERMES_GR will stop with the corresponding configuration error. |
 
 ## Cross Table (CSV)
 
@@ -338,7 +440,7 @@ carn;;2015;1;;;so2;<data_path>/mtu/carnetal/yearly_mean;yearly;point;global;;M00
 |  | **monthly**: Applicable to the monthly [emission inventories](HERMES_GR_EmissionInventories).|
 |  | **daily**: Applicable to the daily [emission inventories](HERMES_GR_EmissionInventories).|
 | `source_type` | **area** For area emission inventories. GFAS area inventories are unsupported at every frequency and raise `NotImplementedError` during initialization. |
-|  | **point** For source point emission inventories. |
+|  | **point** For source point emission inventories, including supported daily and hourly GFAS inventories. |
 | `coverage` | **global** For global emission inventories. |
 |  | **regional** For regional emission inventories. |
 | `p_vertical` | [**OPTIONAL**] Vertical profile ID defined in the [Vertical profiles file](HERMES_GR_InputFiles#vertical-profiles-file). For GFASv12, information on the method to obtain the injection height and the approach to distribute the emissions needs to be provided (details below). |
@@ -366,7 +468,7 @@ ESP 1.5,CHN 2.5
 
 Factors are multipliers, not percentages: `ESP 0` turns off Spanish emissions, `ESP 0.8` reduces them by 20%, and `ESP 1.2` increases them by 20%. Countries not listed retain factor 1. A single numeric value such as `0.8` scales the whole inventory row.
 
-Use ISO 3166-1 alpha-3 codes from the `ISO` field of the dataset configured through `countries_shapefile`. See [Country masks file](HERMES_GR_InputFiles#country-masks-file). For gridded inventories, masks multiply source-grid emissions before regridding. Border cells use the country with the largest intersection, without blending factors by area. If both `factor_mask` and `regrid_mask` are configured, their factors are multiplied.
+Use ISO 3166-1 alpha-3 codes from the `ISO` field of the dataset configured through `countries_shapefile`; invalid codes raise an error. See [Country masks file](HERMES_GR_InputFiles#country-masks-file). For gridded inventories, masks multiply source-grid emissions before regridding. Border cells use the country with the largest intersection, without blending factors by area. If both `factor_mask` and `regrid_mask` are configured, their factors are multiplied.
 
 #### Regrid Mask
 
@@ -414,6 +516,9 @@ And use TNO emissions instead:
 When using this functionality, the user needs to be careful not to double count emissions.
 
 #### p_vertical for GFAS
+
+The following settings apply to supported GFAS point inventories (`source_type=point`). GFAS area inventories
+(`source_type=area`) are not currently supported and are rejected during initialization.
 
 For GFAS the `p_vertical` field does not have to be filled with a vertical profile ID like the other emission inventories, but with two parameters that define: (i) the maximum altitude of the fire plume injection height (method) and (ii) how the emissions are distributed across the layers below this maximum height (approach).
 

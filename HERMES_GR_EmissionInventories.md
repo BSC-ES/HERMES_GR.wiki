@@ -16,6 +16,7 @@ HERMES_GR can use the following emission inventories.
 - [CAMS-REG_APv2.2.1](#cams-reg_apv221)
 - [CAMS-GLOB_ANTv2.1](#cams-glob_antv21)
 - [EMEP](#emep)
+- [GRETA](#greta)
 - [Preprocessing notes](#preprocessing-notes)
 
 ## HTAPv2
@@ -92,6 +93,12 @@ Volcanic degassing inventory.
 
 Biomass burning inventory.
 
+GFAS point inventories (`source_type=point`) are supported for daily and hourly inputs. GFAS area inventories
+(`source_type=area`) are currently unsupported: initialization raises `NotImplementedError` before loading or
+processing emissions. Use GFAS point inventories instead.
+
+GFAS point allocation multiplies source emissions by the combined geographic scaling/inclusion factor and each vertical fraction. With no masks, the geographic factor is one. Excluded sources contribute zero.
+
 - Pollutant sectors: not sectorized.
 - Pollutant species: `co`, `nox_no`, `pm25`, `oc`, `bc`, `so2`, `ch3oh`, `c2h5oh`, `c3h8`, `c2h4`, `c3h6`, `c5h8`, `terpenes`, `hialkenes`, `hialkanes`, `ch2o`, `c2h4o`, `c3h6o`, `nh3`, `c2h6s`, `c2h6`, `c7h8`, `c6h6`, `c8h10`, `c4h8`, `c5h10`, `c6h12`, `c8h16`, `c4h10`, `c5h12`, `c6h14`, `c7h16`.
 - Reference years: 2012-yesterday.
@@ -155,6 +162,17 @@ Biomass burning inventory.
 - Spatial resolution: 0.1 x 0.1 degree.
 - Downloading website: <http://www.ceip.at/new_emep-grid/01_grid_data>
 - Reference: <http://www.ceip.at/ms/ceip_home1/ceip_home/review_results/review_reports/>
+
+## GRETA
+
+The German GRETA inventory provides annual gridded emissions. Choose the command by
+sector classification and pollutant group. The NFR preprocessors cover selected residential
+and road transport categories.
+
+| Classification | Air pollutants (2022 and 2030) | Greenhouse gases (2022) |
+| --- | --- | --- |
+| GNFR | [GRETA](HERMES_GR_Preproc_greta) | [GRETA_GHG](HERMES_GR_Preproc_greta_ghg) |
+| NFR | [GRETA_NFR](HERMES_GR_Preproc_greta_nfr) | [GRETA_NFR_GHG](HERMES_GR_Preproc_greta_nfr_ghg) |
 
 ## Preprocessing notes
 

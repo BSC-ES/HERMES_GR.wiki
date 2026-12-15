@@ -1,8 +1,7 @@
 # HERMES_GR Downscaling
 
 HERMES_GR supports proxy-weighted conservative downscaling for supported area inventories.
-GFAS area inventories are not supported. This page explains
-how to configure it. Implementation details and dataset legends are collected in the
+GFAS area inventories are not supported. This page explains how to configure it. Implementation details and dataset legends are collected in the
 [Developer reference](#developer-reference) at the end.
 
 ## Index
@@ -26,6 +25,9 @@ how to configure it. Implementation details and dataset legends are collected in
     - [Raster files](#raster-files)
     - [Vector files](#vector-files)
   - [Validation and fallback](#validation-and-fallback)
+  - [Proxy diagnostics](#proxy-diagnostics)
+    - [How to generate it](#how-to-generate-it)
+    - [Output file](#output-file)
   - [Developer reference](#developer-reference)
     - [NES call](#nes-call)
     - [How weights are computed](#how-weights-are-computed)
@@ -318,7 +320,45 @@ missing, non-finite, zero or negative weight are ignored. Other properties are a
 - Fallback to the next proxy or to plain area weights is **silent**. A proxy whose categories never
   occur in the raster (e.g. `categories: [121]` on the original CORINE file), or whose vector file
   has no features in the domain, is valid but has no effect. Check the output if a proxy seems
-  ignored.
+  ignored, or write the [proxy diagnostics](#proxy-diagnostics) file.
+
+## Proxy diagnostics
+
+Because fallback is silent, HERMES_GR can write an auxiliary NetCDF file showing which method was
+used to downscale each source inventory cell: one of the configured proxies or the plain-area
+fallback. It requires the NES version with proxy diagnostics support.
+
+### How to generate it
+
+Diagnostics are written only in DEBUG mode. Set `log_level = 5` in the `[GENERAL]` section of the
+configuration file (or pass `--log_level 5` on the command line):
+
+```ini
+[GENERAL]
+log_level = 5
+```
+
+The file is written only for inventories and sectors with proxies, and only while the weight matrix
+is **calculated**. If a proxy weight matrix already exists in the auxiliary directory, it is reused
+without diagnostics and NES prints a warning. Delete that weight matrix and run again to write both
+files.
+
+### Output file
+
+The file is written in the auxiliary files directory, next to its weight matrix, with the same
+name suffix: `Weight_Matrix_<inventory><suffix>.nc` →
+`Proxy_Diagnostics_<inventory><suffix>.nc`. It is on the **source (inventory) grid**, cropped to
+the smallest rectangle of source cells that cover the destination domain, and contains:
+
+| Variable | Description |
+|----------|-------------|
+| `proxy_code` | Method selected for each source cell: `1..N` = proxy in the configured priority order, `0` = plain-area fallback (no listed proxy had usable weight), `-1` = cell inside the cropped rectangle but outside the destination domain (not evaluated). |
+| `source_fid` | Original source grid cell identifier (`row * n_columns + column` on the full source grid). |
+
+`proxy_code` is dimensionless and self-describing: its `flag_values`/`flag_meanings` attributes
+(CF convention) and the `legend` attribute (e.g. `0-area_fallback, 1-corso_power_plants,
+2-osm_roads_spain`) map each code to the catalogue proxy names. The file has a single dummy time
+step (2000-01-01) and level, and can be opened directly in tools such as ncview or Panoply.
 
 ---
 
@@ -355,6 +395,8 @@ weight_matrix = emissions.interpolate_horizontal(
     only_create_wm=True,
     flux=True,
     proxy=proxies,
+    write_proxy_diagnostics=hermes_gr.DEBUG,  # only when proxies are selected
+    proxy_names=["urban_population", "osm_roads_spain", "corso_power_plants"],
 )
 emissions = emissions.interpolate_horizontal(grid, kind="Conservative", wm=weight_matrix, flux=True)
 ```

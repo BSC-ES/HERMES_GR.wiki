@@ -18,9 +18,14 @@ The configuration options that point to these files are documented in [HERMES_GR
   - [Weekly profiles file](#weekly-profiles-file)
   - [Monthly profiles file](#monthly-profiles-file)
   - [Vertical profiles file](#vertical-profiles-file)
+    - [Profiles extending above the model top](#profiles-extending-above-the-model-top)
   - [Speciation profiles file](#speciation-profiles-file)
+    - [Missing expressions and NaN validation](#missing-expressions-and-nan-validation)
   - [Molecular weights file](#molecular-weights-file)
   - [Gridded profiles](#gridded-profiles)
+- [Rescaling input data](#rescaling-input-data)
+  - [Regional geometries file](#regional-geometries-file)
+  - [Local totals CSV file](#local-totals-csv-file)
 - [Deprecated files](#deprecated-files)
   - [Deprecated world info file](#deprecated-world-info-file)
 
@@ -200,7 +205,7 @@ Both **ESRI Shapefile (`.shp`) and GeoJSON (`.geojson` or `.json`)** are accepte
 | `ISO` | Required, case-sensitive text attribute containing ISO 3166-1 alpha-3 country codes, such as `ESP`, `FRA` or `CHN`. Rename the source country-code field to `ISO` if necessary. |
 | `geometry` | Polygon or MultiPolygon defining the country boundaries. |
 
-Use a defined CRS and keep all Shapefile companion files together as described above. WGS84 (EPSG:4326) is recommended: the country spatial join filters the input using a longitude/latitude bounding box before transforming the geometries to the grid CRS. Include the countries covering the inventory and simulation domain. Use ISO 3166-1 alpha-3 country codes for mask entries.
+Use a defined CRS and keep all Shapefile companion files together as described above. WGS84 (EPSG:4326) is recommended: the country spatial join filters the input using a longitude/latitude bounding box before transforming the geometries to the grid CRS. Include the countries covering the inventory and simulation domain. Mask entries are validated against the ISO 3166-1 database, so arbitrary subdivision identifiers cannot be used as ISO3 codes.
 
 #### Example
 
@@ -250,7 +255,7 @@ To prepare a current GADM file in QGIS:
 1. For a regional domain, download the Shapefile archive for each required country from the country download page, extract it, and load the level-0 layer (for example `gadm41_ESP_0.shp`). Include neighbouring countries intersecting the source inventory cells used for the domain. For global coverage, download the world GeoPackage and load its country-level layer (`ADM_0`); alternatively, merge all country level-0 downloads.
 2. If using multiple country files, use **Merge vector layers** to combine the level-0 layers into one dataset.
 3. Create a text attribute named **`ISO`**, copying the level-0 `GID_0` values where they are valid ISO 3166-1 alpha-3 codes. GADM's [metadata](https://gadm.org/metadata.html) defines `GID_0` as the ISO3 country identifier when available. If an older dataset already contains a valid `ISO` field, retain it. Do not use `NAME_0` (country names) or identifiers from subdivision layers.
-4. Check missing or non-standard identifiers and resolve their mapping explicitly before using them in masks; mask entries should use ISO 3166-1 codes. Do not infer a valid ISO3 code just by truncating an arbitrary identifier.
+4. Check missing or non-standard identifiers and resolve their mapping explicitly before using them in masks; HERMES_GR validates mask entries against ISO 3166-1. Do not infer a valid ISO3 code just by truncating an arbitrary identifier.
 5. Export the layer with **Save Features As**, choosing **ESRI Shapefile**, CRS **EPSG:4326**, and the filename `gadm_country_ISO3166.shp`. Keep `ISO` and the generated companion files together. GeoJSON is also accepted: export as `gadm_country_mask.geojson` with the same field and CRS.
 6. Set `countries_shapefile` to the exported path and regenerate the country/grid auxiliary files if replacing a previously used dataset.
 
@@ -267,7 +272,7 @@ Record the downloaded GADM version and any code mappings with the prepared file.
 
 For gridded inventories, country masks are calculated on the **source inventory grid** and multiply emissions before conservative regridding to the destination grid. NES uses the `intersection` spatial join and assigns each cell to the country polygon with the largest intersected area. A border cell receives one country code; factors are not blended by country area fractions. Cells outside the supplied country polygons use the default factor (1 for country-specific `factor_mask` and exclusion masks, 0 for inclusion masks).
 
-Country assignments are cached in inventory auxiliary files named `<inventory_name>_WorldMask.nc`. If country boundaries or codes change, regenerate the affected country mask auxiliary files.
+Country assignments are cached in inventory auxiliary files named `<inventory_name>_WorldMask.nc`. If country boundaries or codes change, regenerate the affected country mask auxiliary files. The same country dataset also supplies `country_iso2` in `grid.nc`, derived from `ISO`, for national holiday calendars; regenerate the grid auxiliary files when changing that dataset too. This file is separate from the configurable regional geometries used by [regional emission rescaling](HERMES_GR_RegionalEmissionRescaling).
 
 ## Profile files
 
@@ -334,7 +339,24 @@ H010,0.613383,0.557621,0.490706,0.468401,0.479554,0.568773,0.669145,0.814126,0.9
 
 ### Daily profiles file
 
-The daily profiles file defines the daily temporal factors for each profile ID. For each profile, the sum of all factors must be equal to 365 or 366, depending on whether the simulation year is leap or non-leap.
+Each CSV row defines one profile ID. Include each day label exactly once, from 1 through
+the profile length, in any order. Gridded NetCDF profiles use the time dimension of `Fday`.
+
+By default (`allow_daily_profile_mismatch = False`), the profile length must match every
+UTC year represented by the simulation time steps. Ordinary years require 365 days and leap
+years require 366. A 366-day profile is always invalid for an ordinary UTC year.
+
+The original weights must sum to the profile length after rounding to two decimal places.
+For NetCDF, HERMES_GR checks the spatial mean of annual sums over the local grid slice.
+HERMES_GR never renormalizes these weights.
+
+At 00:00 UTC on 1 January 2025, some cells are still on 31 December 2024 (local day 366).
+A valid 365-day profile automatically supplies day 365 for those cells without a warning.
+
+Set `allow_daily_profile_mismatch = True` only to use 365 weights in a leap year.
+HERMES_GR warns and repeats day 365 for day 366. Days 1 through 365 keep their original
+indices, including day 60 on 29 February. The annual sum becomes 365 plus the last weight,
+so annual emissions may change. Use a normalized 366-day profile to preserve the annual sum.
 
 #### Example
 
@@ -350,7 +372,7 @@ D003,3.14427876472473,3.24422168731689,3.16431975364685,2.7415509223938,2.757583
 | Option | Details |
 | :----- | :------ |
 | `ID` | ID of the daily profile that appears in the `p_day` column of the [Cross Table (CSV)](HERMES_GR_HowToConfigure#cross-table-csv). The profile ID needs to follow the naming convention: `DXXX`. |
-| `1` to `365/366` | Daily factor for each day of the year. Columns must be numbered from 1 to 365 for non-leap years or from 1 to 366 for leap years. |
+| `1` to `365/366` | One factor per day of the input profile. |
 
 ### Weekly profiles file
 
@@ -432,6 +454,12 @@ V006;36,72,108,144,218,292,366,440,514,588,724,896,1050,1204,1358;0,0,0.02,0.26,
 | `layers` | List of top levels to distribute the emission on the vertical layers, separated by commas. |
 | `weights` | Weight for each distributed emission. This parameter must have the same length as the `layers` parameter. |
 
+#### Profiles extending above the model top
+
+Emission fractions above the highest configured model level are intentionally discarded. In-domain overlap fractions retain their original allocation: no overflow is moved to the top layer and no surviving weights are renormalized to compensate. The original complete profile total remains the scale reference for fraction/percentage inputs, including the discarded weight. For example, a unit-weight uniform interval from 0 to 300 m and model tops [100,200] gives weights [1/3,1/3], not [1/2,1/2]. A profile entirely above the top gives zero contributions.
+
+HERMES_GR emits one aggregated warning per affected profile calculation, naming the profile, model top and discarded percentage. Multiple overflowing input intervals share that warning. No warning is emitted solely for zero-weight intervals above the top. This robustness change prevents invalid vertical indices; intentional discard remains the scientific policy.
+
 ### Speciation profiles file
 
 The speciation profiles file is where the user defines the expressions to convert primary pollutant species to specific chemical mechanism species for each ID profile.
@@ -461,6 +489,28 @@ E004;0.9*nox_no2;0.1*nox_no2;0;co;so2;nh3;0.625*voc22;0.3*voc19+0.375*voc22;voc1
 | `output_pollutant_name` columns | Formula to calculate the output pollutant using the input pollutant that appears in the `pollutants` column of the [Cross Table (CSV)](HERMES_GR_HowToConfigure#cross-table-csv). |
 | `units` | Units of the output pollutants. |
 | `short_description` | Description of the pollutant species. |
+
+#### Missing expressions and NaN validation
+
+| Behavior | Before validation | Current behavior |
+| --- | --- | --- |
+| NaN formula | Logged as missing and skipped during calculation; processing continued | Rejected immediately after CSV loading with `ValueError` |
+| Output consistency | A skipped species could remain declared without data and fail later during NetCDF writing; this was a conditional risk, not a guaranteed outcome | Invalid input never reaches normal speciation/output preparation |
+| Zero contribution | Explicit `0` supported | Explicit `0` remains supported; NaN is never converted automatically |
+| Scope | Formula skip applied to the selected profile during calculation | All profile rows are checked, including unselected profiles |
+
+Every species cell in every speciation profile row must contain a valid expression or an explicit `0`. Empty cells, whitespace-only cells, `NaN` markers (case-insensitive, allowing surrounding whitespace), and missing-value tokens recognized by the CSV reader such as `NA` and `null` are errors. Zero explicitly means that this profile makes no contribution to the species; it is not inferred from an absent value.
+
+HERMES_GR validates all profile rows immediately after loading the CSV, before selecting a profile or processing expressions. The `units` and `short_description` metadata rows are excluded from expression validation; entirely empty rows are ignored. This check does not validate expression syntax, metadata completeness or the numerical result of evaluating an expression.
+
+A `ValueError` identifies the file and each affected CSV row, profile ID and species. Row numbering includes the header as row 1 and retains empty records. For example:
+
+```text
+ERROR: Invalid speciation file: /path/to/speciation.csv
+
+NaN or empty values detected in speciation expressions:
+  - Row 4, profile E001, species NO2
+```
 
 ### Molecular weights file
 
@@ -551,6 +601,120 @@ Gridded temporal profiles must be provided in NetCDF format and must follow the 
 The weight factors must be reported under a variable called `Fmonth` for monthly profiles, `Fweek` for weekly profiles, `Fday` for daily profiles or `Fhour` for hourly profiles. The sum of all factors must be equal to 12, 7, 365/366 or 24, respectively.
 
 During the initialization of the system, HERMES_GR verifies that the sum of the profiles and the domain description is correct. If one or more profiles do not fulfil the criterion, an error message will occur and the simulation will stop.
+
+## Rescaling input data
+
+Regional emission rescaling uses additional input files configured in the `[RESCALING]` section of the HERMES_GR configuration file. See [Regional Emission Rescaling](HERMES_GR_RegionalEmissionRescaling) for the complete configuration, calculation method, generated auxiliary files, debug outputs, and limitations.
+
+### Regional geometries file
+
+The `rescaling_geometries` option must point to a shapefile or GeoJSON file containing the regions used to calculate and apply regional rescaling factors.
+
+The `rescaling_geometries_attribute` option defines which attribute in that file contains the region name or identifier. The values in this attribute must match the `Region` values in the local totals CSV.
+
+The file only needs the geometry column and the attribute configured through `rescaling_geometries_attribute`.
+
+Configuration example:
+
+```ini
+rescaling_geometries = /path/to/rescaling/gadm41_ESP_4.shp
+rescaling_geometries_attribute = NAME_4
+```
+
+Minimal GeoJSON structure example:
+
+```json
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "NAME_4": "Barcelona"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [1.8, 41.2],
+            [2.4, 41.2],
+            [2.4, 41.8],
+            [1.8, 41.8],
+            [1.8, 41.2]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "NAME_4": "Tarragona"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [1.0, 40.8],
+            [1.8, 40.8],
+            [1.8, 41.4],
+            [1.0, 41.4],
+            [1.0, 40.8]
+          ]
+        ]
+      }
+    }
+  ]
+}
+```
+
+In this example, `Barcelona` could be listed in `local_totals.csv` and rescaled, while `Tarragona` could be included only as a neighbouring non-rescaled region.
+
+Ideally, the geometries file should include both the regions listed in the local totals CSV and the neighbouring regions that should not be rescaled. HERMES_GR internally merges the neighbouring non-rescaled regions into a single geometry object so they can be treated as independent from the rescaled regions when creating the regional mask used to calculate inventory totals.
+
+The regional mask is always calculated on the destination grid, after the input emissions have been regridded to the simulation domain. If a destination cell intersects two regions, one to be rescaled and one not to be rescaled, the cell is assigned to the geometry with the largest intersected area.
+
+In marine areas there are usually no neighbouring non-rescaled geometries. In that case, any destination cell intersecting a rescaled-region polygon can be assigned to that region, even if the intersection is very small and most of the cell is sea.
+
+If the intended behaviour is to include every destination cell that intersects a rescaled region, regardless of whether the cell might also intersect other regions, provide a geometries file containing only the regions to be rescaled. In that setup, HERMES_GR treats the surrounding area as sea. Use this carefully, because it can assign too many emissions to the rescaled region when cells extend beyond the actual regional boundary.
+
+### Local totals CSV file
+
+The `rescaling_local_total_emissions` option must point to a CSV file, or to a date-aware CSV path template, with local totals by region, emission inventory, sector, units, and pollutant.
+
+Minimum header:
+
+```text
+Region,ei,sector,units,co,nox_no2,so2,nh3,pm10,pm25,...
+```
+
+Example:
+
+```csv
+Region,ei,sector,units,co,nox_no2,so2
+Barcelona,CAMS-REG-AP_v221,gnfr_A,t/year,5,5,5
+Girona,CAMS-REG-AP_v221,gnfr_A,kg/year,5000,5000,5000
+```
+
+Supported units depend on the inventory frequency:
+
+| Inventory `frequency` | Accepted units |
+| :-------------------- | :------------- |
+| `yearly` | `kg/year`, `t/year` |
+| `monthly` | `kg/month`, `t/month` |
+
+Values in tonnes are converted internally to kilograms. HERMES_GR raises a configuration error if `/year` totals are used with a monthly inventory or `/month` totals are used with a yearly inventory.
+
+The path can include `<date>`:
+
+```ini
+rescaling_local_total_emissions = /path/to/rescaling/local_totals_<date>.csv
+```
+
+The placeholder uses the simulation date. Yearly inventories resolve it as `YYYY`; monthly inventories resolve it as `YYYYMM`. If the resolved file is missing, HERMES_GR tries the corresponding `local_totals_default.csv` fallback and emits a warning. Fixed paths such as `local_totals.csv` are also supported and emit a warning because the same file is used for all periods.
+
+Empty or NA pollutant values are allowed. They mean that HERMES_GR will not modify that pollutant for that region. The detailed factor calculation rules are documented in [Regional Emission Rescaling](HERMES_GR_RegionalEmissionRescaling#factor-rules).
+
+If a positive local total is provided but the input inventory emissions are `0` for that region and pollutant, HERMES_GR emits a warning but does not stop the execution. This can happen, for example, when trying to rescale shipping or aviation emissions in a region without ports or airports.
 
 ## Deprecated files
 

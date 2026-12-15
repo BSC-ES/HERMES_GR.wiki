@@ -2,7 +2,7 @@
 
 [![Software DOI](https://img.shields.io/badge/Software_DOI-10.5281%2Fzenodo.24530149-blue)](https://doi.org/10.5281/zenodo.24530149)
 [![Publication DOI](https://img.shields.io/badge/Publication_DOI-10.5194%2Fgmd--12--1885--2019-blue)](https://doi.org/10.5194/gmd-12-1885-2019)
-[![Latest release](https://img.shields.io/badge/Latest_release-v3.0.10-brightgreen)](https://github.com/BSC-ES/HERMES_GR/releases/tag/v3.0.10)
+[![Latest release](https://img.shields.io/badge/Latest_release-v3.0.11-brightgreen)](https://github.com/BSC-ES/HERMES_GR/releases/tag/v3.0.11)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
 **HERMES_GR (High-Elective Resolution Modelling Emission System - Global-Regional)** is an open-source, Python-based emission processing system designed to transform officially reported emission inventories into model-ready datasets for air quality and greenhouse gas (GHG) simulations.
@@ -47,7 +47,7 @@ If you use **HERMES_GR** in your research, please cite the software release as t
 ```text
 Tena, C., Gehlen, J., Rizza, L., & Guevara, M. (2026).
 HERMES_GR: High-Elective Resolution Modelling Emission System - Global-Regional
-(version v3.0.10). Zenodo.
+(version v3.0.11). Zenodo.
 https://doi.org/10.5281/zenodo.24530149
 ```
 
@@ -76,7 +76,7 @@ https://doi.org/10.5194/gmd-12-1885-2019, 2019.
 - NES software DOI: <https://doi.org/10.5281/zenodo.24716144>
 - Software DOI (all releases): <https://doi.org/10.5281/zenodo.24530149>
 - Publication DOI: <https://doi.org/10.5194/gmd-12-1885-2019>
-- Latest release: [v3.0.10](https://github.com/BSC-ES/HERMES_GR/releases/tag/v3.0.10)
+- Latest release: [v3.0.11](https://github.com/BSC-ES/HERMES_GR/releases/tag/v3.0.11)
 - Source code: <https://github.com/BSC-ES/HERMES_GR>
 - Documentation: <https://github.com/BSC-ES/HERMES_GR/wiki>
 - Benchmark data: <https://dataverse.bsc.es/dataset.xhtml?persistentId=perma:BSC/WQ1714>
@@ -111,10 +111,14 @@ To join the mailing list, send an email to `hermesv3-join@bsc.es` and cc `marc.g
 
 ## [Input files](HERMES_GR_InputFiles)
 
+## [Emission inventories](HERMES_GR_EmissionInventories)
+
 ## [Short examples](HERMES_GR_ShortExamples)
 
 ## [Executables](HERMES_GR_Executables)
+
 ## [Downscaling with spatial proxies](HERMES_GR_Downscaling)
+
 ## [Regional emission rescaling](HERMES_GR_RegionalEmissionRescaling)
 
 ## [Change log](https://github.com/BSC-ES/HERMES_GR/blob/production/CHANGELOG.md)

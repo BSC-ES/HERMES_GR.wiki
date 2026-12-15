@@ -33,9 +33,9 @@ Example:
 
 ```ini
 [RESCALING]
-rescaling_geometries = /gpfs/scratch/bsc32/bsc032538/tmp/gadm41_ESP_shp/gadm41_ESP_4.shp
+rescaling_geometries = /path/to/rescaling/gadm41_ESP_4.shp
 rescaling_geometries_attribute = NAME_4
-rescaling_local_total_emissions = /gpfs/scratch/bsc32/bsc032538/HERMES/HERMES_data/hermesv3_gr/rescaling/local_totals_<date>.csv
+rescaling_local_total_emissions = /path/to/rescaling/local_totals_<date>.csv
 rescaling_everything = False
 rescaling_regions = ALL
 rescaling_allow_partial_regions = False
@@ -339,9 +339,9 @@ output_timestep_freq = 1
 compression_level = 4
 
 [RESCALING]
-rescaling_geometries = /gpfs/scratch/bsc32/bsc032538/tmp/gadm41_ESP_shp/gadm41_ESP_4.shp
+rescaling_geometries = /path/to/rescaling/gadm41_ESP_4.shp
 rescaling_geometries_attribute = NAME_4
-rescaling_local_total_emissions = /gpfs/scratch/bsc32/bsc032538/HERMES/HERMES_data/hermesv3_gr/rescaling/local_totals_<date>.csv
+rescaling_local_total_emissions = /path/to/rescaling/local_totals_<date>.csv
 rescaling_everything = False
 ```
 
